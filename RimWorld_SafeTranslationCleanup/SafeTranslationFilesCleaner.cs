@@ -33,10 +33,6 @@ namespace SafeTranslationCleanup
 			public Def def;
 		}
 
-		private const string NewlineTag = "NEWLINE";
-
-		private const string NewlineTagFull = "<!--NEWLINE-->";
-
 		[DebugAction("Translation", null, allowedGameStates = AllowedGameStates.Entry)]
 		public static void SafeCleanupTranslationFiles()
 		{
@@ -127,22 +123,22 @@ namespace SafeTranslationCleanup
 			foreach (ModMetaData item in ModsConfig.ActiveModsInLoadOrder)
 			{
 				string languageFolderPath = TranslationFilesCleaner.GetLanguageFolderPath(activeLanguage, item.RootDir.FullName);
-				string codeLinkedPath = Path.Combine(languageFolderPath, "CodeLinked");
-				string keyedPath = Path.Combine(languageFolderPath, "Keyed");
+				string languageCodeLinkedPath = Path.Combine(languageFolderPath, "CodeLinked");
+				string languagKeyedPath = Path.Combine(languageFolderPath, "Keyed");
 
-				DirectoryInfo languageKeyedDirectoryInfo = new DirectoryInfo(codeLinkedPath);
+				DirectoryInfo languageKeyedDirectoryInfo = new DirectoryInfo(languageCodeLinkedPath);
 				if (languageKeyedDirectoryInfo.Exists)
 				{
-					if (!Directory.Exists(keyedPath))
+					if (!Directory.Exists(languagKeyedPath))
 					{
-						Directory.Move(codeLinkedPath, keyedPath);
+						Directory.Move(languageCodeLinkedPath, languagKeyedPath);
 						Thread.Sleep(1000);
-						languageKeyedDirectoryInfo = new DirectoryInfo(keyedPath);
+						languageKeyedDirectoryInfo = new DirectoryInfo(languagKeyedPath);
 					}
 				}
 				else
 				{
-					languageKeyedDirectoryInfo = new DirectoryInfo(keyedPath);
+					languageKeyedDirectoryInfo = new DirectoryInfo(languagKeyedPath);
 				}
 
 				DirectoryInfo englishKeyedDirectoryInfo = new DirectoryInfo(Path.Combine(TranslationFilesCleaner.GetLanguageFolderPath(english, item.RootDir.FullName), "Keyed"));
@@ -156,12 +152,35 @@ namespace SafeTranslationCleanup
 					languageKeyedDirectoryInfo.Create();
 				}
 
+				Dictionary<string, string> prevCommentsMap = new Dictionary<string, string>();
+				Dictionary<string, string> nextCommentsMap = new Dictionary<string, string>();
+
 				if (activeLanguage != english)
 				{
 					foreach (FileInfo languageXmlFileInfo in languageKeyedDirectoryInfo.GetFiles("*.xml", SearchOption.AllDirectories))
 					{
 						try
 						{
+							XDocument xDocument = XDocument.Load(languageXmlFileInfo.FullName, LoadOptions.PreserveWhitespace);
+							XElement rootElement = xDocument.DescendantNodes().OfType<XElement>().FirstOrDefault();
+							if (rootElement != null)
+							{
+								// Copy english Keyed entries, add "EN:" comment and use current lang translation
+								XNode[] nodes = rootElement.DescendantNodes().ToArray();
+
+								for (int nodeIndex = 0; nodeIndex < nodes.Length; ++nodeIndex)
+								{
+									if (nodes[nodeIndex] is XElement element)
+									{
+										if (TryFindPrevComment(nodes, nodeIndex - 1, out XComment prevComment))
+											prevCommentsMap[element.Name.LocalName] = prevComment.Value;
+
+										if (TryFindNextComment(nodes, nodeIndex + 1, out XComment nextComment))
+											nextCommentsMap[element.Name.LocalName] = nextComment.Value;
+									}
+								}
+							}
+
 							languageXmlFileInfo.Delete();
 						}
 						catch (Exception ex)
@@ -209,10 +228,23 @@ namespace SafeTranslationCleanup
 										{
 											if (elementNode is XText englishTextElement && !englishTextElement.Value.NullOrEmpty())
 											{
+												if (prevCommentsMap.TryGetValue(element.Name.LocalName, out string prevComment))
+												{
+													element.AddBeforeSelf(new XComment(SanitizeXComment(prevComment)));
+													element.AddBeforeSelf(Environment.NewLine);
+													element.AddBeforeSelf("  ");
+												}
+
 												string comment = " EN: " + englishTextElement.Value + " ";
 												element.AddBeforeSelf(new XComment(SanitizeXComment(comment)));
 												element.AddBeforeSelf(Environment.NewLine);
 												element.AddBeforeSelf("  ");
+
+												if (nextCommentsMap.TryGetValue(element.Name.LocalName, out string nextComment))
+												{
+													element.AddAfterSelf(new XComment(SanitizeXComment(nextComment)));
+													element.AddAfterSelf("  ");
+												}
 											}
 										}
 										catch (Exception ex3)
@@ -308,6 +340,43 @@ namespace SafeTranslationCleanup
 					Log.Error("Could not save unused keyed translations to " + repleacementsInFile.Key + ": " + ex6);
 				}
 			}
+		}
+
+		private static bool TryFindNextComment(XNode[] nodes, int indexStartFrom, out XComment comment)
+		{
+			comment = null;
+			while (indexStartFrom > 0)
+			{
+				if (nodes[indexStartFrom] is XComment foundComment)
+				{
+					comment = foundComment;
+					return true;
+				}
+				if (nodes[indexStartFrom] is XElement prevElement)
+					return false;
+
+				++indexStartFrom;
+			}
+			return false;
+		}
+
+		private static bool TryFindPrevComment(XNode[] nodes, int indexStartFrom, out XComment comment)
+		{
+			comment = null;
+			while (indexStartFrom > 0)
+			{
+				if (nodes[indexStartFrom] is XComment foundComment && !foundComment.Value.StartsWith(" EN: "))
+				{
+					comment = foundComment;
+					return true;
+				}
+
+				if (nodes[indexStartFrom] is XElement prevElement)
+					return false;
+
+				--indexStartFrom;
+			}
+			return false;
 		}
 
 		private static void CleanupDefInjections()
