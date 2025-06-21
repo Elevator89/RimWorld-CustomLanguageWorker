@@ -20,12 +20,6 @@ namespace RimWorld_LanguageWorker_Russian
 			_resolver.RegisterMethod("Number", new NumberCaseMethod());
 		}
 
-		public override string PostProcessedKeyedTranslation(string translation)
-		{
-			translation = base.PostProcessedKeyedTranslation(translation);
-			return _resolver.ProcessLine(translation);
-		}
-
 		public override string PostProcessed(string str)
 		{
 			str = base.PostProcessed(str);
