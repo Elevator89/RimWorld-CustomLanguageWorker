@@ -100,7 +100,7 @@ namespace SafeTranslationCleanup
 				{
 					Log.Error("Could not cleanup backstories: " + ex3);
 				}
-				string text = string.Join("\n", ModsConfig.ActiveModsInLoadOrder.Select((ModMetaData x) => GetLanguageFolderPath(LanguageDatabase.activeLanguage, x.RootDir.FullName)).ToArray());
+				string text = string.Join("\n", ModsConfig.ActiveModsInLoadOrder.Select((ModMetaData x) => TranslationFilesCleaner.GetLanguageFolderPath(LanguageDatabase.activeLanguage, x.RootDir.FullName)).ToArray());
 				Messages.Message("MessageTranslationFilesCleanupDone".Translate(text), MessageTypeDefOf.TaskCompletion, historical: false);
 			}
 			catch (Exception ex4)
@@ -113,199 +113,199 @@ namespace SafeTranslationCleanup
 		{
 			LoadedLanguage activeLanguage = LanguageDatabase.activeLanguage;
 			LoadedLanguage english = LanguageDatabase.defaultLanguage;
-			List<LoadedLanguage.KeyedReplacement> list = (from x in activeLanguage.keyedReplacements
-														  where !x.Value.isPlaceholder && !english.HaveTextForKey(x.Key)
-														  select x.Value).ToList();
+			List<LoadedLanguage.KeyedReplacement> unusedLanguageKeyedReplacements = new List<LoadedLanguage.KeyedReplacement>();
+
+			foreach (KeyValuePair<string, LoadedLanguage.KeyedReplacement> keyedReplacement in activeLanguage.keyedReplacements)
+			{
+				if (!keyedReplacement.Value.isPlaceholder && !english.HaveTextForKey(keyedReplacement.Key))
+				{
+					unusedLanguageKeyedReplacements.Add(keyedReplacement.Value);
+				}
+			}
+
 			HashSet<LoadedLanguage.KeyedReplacement> writtenUnusedKeyedTranslations = new HashSet<LoadedLanguage.KeyedReplacement>();
 			foreach (ModMetaData item in ModsConfig.ActiveModsInLoadOrder)
 			{
-				string languageFolderPath = GetLanguageFolderPath(activeLanguage, item.RootDir.FullName);
-				string text = Path.Combine(languageFolderPath, "CodeLinked");
-				string text2 = Path.Combine(languageFolderPath, "Keyed");
-				DirectoryInfo directoryInfo = new DirectoryInfo(text);
-				if (directoryInfo.Exists)
+				string languageFolderPath = TranslationFilesCleaner.GetLanguageFolderPath(activeLanguage, item.RootDir.FullName);
+				string codeLinkedPath = Path.Combine(languageFolderPath, "CodeLinked");
+				string keyedPath = Path.Combine(languageFolderPath, "Keyed");
+
+				DirectoryInfo languageKeyedDirectoryInfo = new DirectoryInfo(codeLinkedPath);
+				if (languageKeyedDirectoryInfo.Exists)
 				{
-					if (!Directory.Exists(text2))
+					if (!Directory.Exists(keyedPath))
 					{
-						Directory.Move(text, text2);
+						Directory.Move(codeLinkedPath, keyedPath);
 						Thread.Sleep(1000);
-						directoryInfo = new DirectoryInfo(text2);
+						languageKeyedDirectoryInfo = new DirectoryInfo(keyedPath);
 					}
 				}
 				else
 				{
-					directoryInfo = new DirectoryInfo(text2);
+					languageKeyedDirectoryInfo = new DirectoryInfo(keyedPath);
 				}
-				DirectoryInfo directoryInfo2 = new DirectoryInfo(Path.Combine(GetLanguageFolderPath(english, item.RootDir.FullName), "Keyed"));
-				if (!directoryInfo2.Exists)
+
+				DirectoryInfo englishKeyedDirectoryInfo = new DirectoryInfo(Path.Combine(TranslationFilesCleaner.GetLanguageFolderPath(english, item.RootDir.FullName), "Keyed"));
+				if (!englishKeyedDirectoryInfo.Exists)
 				{
-					if (item.IsCoreMod)
-					{
-						Log.Error("English keyed translations folder doesn't exist.");
-					}
-					if (!directoryInfo.Exists)
-					{
-						continue;
-					}
+					if (item.IsCoreMod) Log.Error("English keyed translations folder doesn't exist.");
+					if (!languageKeyedDirectoryInfo.Exists) continue;
 				}
-				if (!directoryInfo.Exists)
+				if (!languageKeyedDirectoryInfo.Exists)
 				{
-					directoryInfo.Create();
+					languageKeyedDirectoryInfo.Create();
 				}
-				FileInfo[] files;
+
 				if (activeLanguage != english)
 				{
-					files = directoryInfo.GetFiles("*.xml", SearchOption.AllDirectories);
-					foreach (FileInfo fileInfo in files)
+					foreach (FileInfo languageXmlFileInfo in languageKeyedDirectoryInfo.GetFiles("*.xml", SearchOption.AllDirectories))
 					{
 						try
 						{
-							fileInfo.Delete();
+							languageXmlFileInfo.Delete();
 						}
 						catch (Exception ex)
 						{
-							Log.Error("Could not delete " + fileInfo.Name + ": " + ex);
+							Log.Error("Could not delete " + languageXmlFileInfo.Name + ": " + ex);
 						}
 					}
-					files = directoryInfo2.GetFiles("*.xml", SearchOption.AllDirectories);
-					foreach (FileInfo fileInfo2 in files)
+
+					foreach (FileInfo englishXmlFileInfo in englishKeyedDirectoryInfo.GetFiles("*.xml", SearchOption.AllDirectories))
 					{
 						try
 						{
-							string fullName = directoryInfo2.FullName;
+							string englishDirectoryPath = englishKeyedDirectoryInfo.FullName;
 							char directorySeparatorChar = Path.DirectorySeparatorChar;
-							string path = new Uri(fullName + directorySeparatorChar).MakeRelativeUri(new Uri(fileInfo2.FullName)).ToString();
-							string text3 = Path.Combine(directoryInfo.FullName, path);
-							Directory.CreateDirectory(Path.GetDirectoryName(text3));
-							fileInfo2.CopyTo(text3);
+							string fileName = new Uri(englishDirectoryPath + directorySeparatorChar).MakeRelativeUri(new Uri(englishXmlFileInfo.FullName)).ToString();
+							string languageFilePath = Path.Combine(languageKeyedDirectoryInfo.FullName, fileName);
+							Directory.CreateDirectory(Path.GetDirectoryName(languageFilePath));
+							englishXmlFileInfo.CopyTo(languageFilePath);
 						}
 						catch (Exception ex2)
 						{
-							Log.Error("Could not copy " + fileInfo2.Name + ": " + ex2);
+							Log.Error("Could not copy " + englishXmlFileInfo.Name + ": " + ex2);
 						}
 					}
 				}
-				files = directoryInfo.GetFiles("*.xml", SearchOption.AllDirectories);
-				foreach (FileInfo fileInfo3 in files)
+
+				foreach (FileInfo languageXmlFileInfo in languageKeyedDirectoryInfo.GetFiles("*.xml", SearchOption.AllDirectories))
 				{
 					try
 					{
-						XDocument xDocument = XDocument.Load(fileInfo3.FullName, LoadOptions.PreserveWhitespace);
-						XElement xElement = xDocument.DescendantNodes().OfType<XElement>().FirstOrDefault();
-						if (xElement == null)
+						XDocument xDocument = XDocument.Load(languageXmlFileInfo.FullName, LoadOptions.PreserveWhitespace);
+						XElement rootElement = xDocument.DescendantNodes().OfType<XElement>().FirstOrDefault();
+						if (rootElement != null)
 						{
-							continue;
-						}
-						try
-						{
-							XNode[] array = xElement.DescendantNodes().ToArray();
-							foreach (XNode xNode in array)
+							try
 							{
-								if (!(xNode is XElement xElement2))
+								// Copy english Keyed entries, add "EN:" comment and use current lang translation
+								XElement[] children = rootElement.DescendantNodes().OfType<XElement>().ToArray();
+								foreach (XElement element in children)
 								{
-									continue;
-								}
-								XNode[] array2 = xElement2.DescendantNodes().ToArray();
-								foreach (XNode xNode2 in array2)
-								{
+									XNode[] elementNodes = element.DescendantNodes().ToArray();
+									foreach (XNode elementNode in elementNodes)
+									{
+										try
+										{
+											if (elementNode is XText englishTextElement && !englishTextElement.Value.NullOrEmpty())
+											{
+												string comment = " EN: " + englishTextElement.Value + " ";
+												element.AddBeforeSelf(new XComment(SanitizeXComment(comment)));
+												element.AddBeforeSelf(Environment.NewLine);
+												element.AddBeforeSelf("  ");
+											}
+										}
+										catch (Exception ex3)
+										{
+											Log.Error("Could not add comment node in " + languageXmlFileInfo.Name + ": " + ex3);
+										}
+										elementNode.Remove();
+									}
 									try
 									{
-										if (xNode2 is XText xText && !xText.Value.NullOrEmpty())
+										if (activeLanguage.TryGetTextFromKey(element.Name.ToString(), out TaggedString translated))
 										{
-											string comment = " EN: " + xText.Value + " ";
-											xNode.AddBeforeSelf(new XComment(SanitizeXComment(comment)));
-											xNode.AddBeforeSelf(Environment.NewLine);
-											xNode.AddBeforeSelf("  ");
+											if (!translated.NullOrEmpty())
+											{
+												element.Add(new XText(translated.Replace("\n", "\\n").RawText));
+											}
+										}
+										else
+										{
+											element.Add(new XText("TODO"));
 										}
 									}
-									catch (Exception ex3)
+									catch (Exception ex4)
 									{
-										Log.Error("Could not add comment node in " + fileInfo3.Name + ": " + ex3);
+										Log.Error("Could not add existing translation or placeholder in " + languageXmlFileInfo.Name + ": " + ex4);
 									}
-									xNode2.Remove();
 								}
-								try
+
+								// Add unused entries to the same file
+								bool unusedCommentAdded = false;
+								foreach (LoadedLanguage.KeyedReplacement unusedLanguageKeyedReplacement in unusedLanguageKeyedReplacements)
 								{
-									if (activeLanguage.TryGetTextFromKey(xElement2.Name.ToString(), out var translated))
+									if (new Uri(languageXmlFileInfo.FullName).Equals(new Uri(unusedLanguageKeyedReplacement.fileSourceFullPath)))
 									{
-										if (!translated.NullOrEmpty())
+										if (!unusedCommentAdded)
 										{
-											xElement2.Add(new XText(translated.Replace("\n", "\\n").RawText));
+											rootElement.Add("  ");
+											rootElement.Add(new XComment(" UNUSED "));
+											rootElement.Add(Environment.NewLine);
+											unusedCommentAdded = true;
 										}
-									}
-									else
-									{
-										xElement2.Add(new XText("TODO"));
+										XElement xElement3 = new XElement(unusedLanguageKeyedReplacement.key);
+										if (unusedLanguageKeyedReplacement.isPlaceholder)
+										{
+											xElement3.Add(new XText("TODO"));
+										}
+										else if (!unusedLanguageKeyedReplacement.value.NullOrEmpty())
+										{
+											xElement3.Add(new XText(unusedLanguageKeyedReplacement.value.Replace("\n", "\\n")));
+										}
+										rootElement.Add("  ");
+										rootElement.Add(xElement3);
+										rootElement.Add(Environment.NewLine);
+										writtenUnusedKeyedTranslations.Add(unusedLanguageKeyedReplacement);
 									}
 								}
-								catch (Exception ex4)
+								if (unusedCommentAdded)
 								{
-									Log.Error("Could not add existing translation or placeholder in " + fileInfo3.Name + ": " + ex4);
+									rootElement.Add(Environment.NewLine);
 								}
 							}
-							bool flag = false;
-							foreach (LoadedLanguage.KeyedReplacement item2 in list)
+							finally
 							{
-								if (new Uri(fileInfo3.FullName).Equals(new Uri(item2.fileSourceFullPath)))
-								{
-									if (!flag)
-									{
-										xElement.Add("  ");
-										xElement.Add(new XComment(" UNUSED "));
-										xElement.Add(Environment.NewLine);
-										flag = true;
-									}
-									XElement xElement3 = new XElement(item2.key);
-									if (item2.isPlaceholder)
-									{
-										xElement3.Add(new XText("TODO"));
-									}
-									else if (!item2.value.NullOrEmpty())
-									{
-										xElement3.Add(new XText(item2.value.Replace("\n", "\\n")));
-									}
-									xElement.Add("  ");
-									xElement.Add(xElement3);
-									xElement.Add(Environment.NewLine);
-									writtenUnusedKeyedTranslations.Add(item2);
-								}
+								SaveXMLDocumentWithProcessedNewlineTags(xDocument.Root, languageXmlFileInfo.FullName);
 							}
-							if (flag)
-							{
-								xElement.Add(Environment.NewLine);
-							}
-						}
-						finally
-						{
-							SaveXMLDocumentWithProcessedNewlineTags(xDocument.Root, fileInfo3.FullName);
 						}
 					}
 					catch (Exception ex5)
 					{
-						Log.Error("Could not process " + fileInfo3.Name + ": " + ex5);
+						Log.Error("Could not process " + languageXmlFileInfo.Name + ": " + ex5);
 					}
 				}
 			}
-			foreach (IGrouping<string, LoadedLanguage.KeyedReplacement> item3 in from x in list
-																				 where !writtenUnusedKeyedTranslations.Contains(x)
-																				 group x by x.fileSourceFullPath)
+
+			// Totally unused files
+			foreach (IGrouping<string, LoadedLanguage.KeyedReplacement> repleacementsInFile in unusedLanguageKeyedReplacements.Except(writtenUnusedKeyedTranslations).GroupBy(x => x.fileSourceFullPath))
 			{
 				try
 				{
-					if (File.Exists(item3.Key))
+					if (File.Exists(repleacementsInFile.Key))
 					{
-						Log.Error("Could not save unused keyed translations to " + item3.Key + " because this file already exists.");
+						Log.Error("Could not save unused keyed translations to " + repleacementsInFile.Key + " because this file already exists.");
 						continue;
 					}
-					SaveXMLDocumentWithProcessedNewlineTags(new XDocument(new XElement("LanguageData", new XComment("NEWLINE"), new XComment(" UNUSED "), item3.Select(delegate (LoadedLanguage.KeyedReplacement x)
+					SaveXMLDocumentWithProcessedNewlineTags(new XDocument(new XElement("LanguageData", new XComment("NEWLINE"), new XComment(" UNUSED "), repleacementsInFile.Select(delegate (LoadedLanguage.KeyedReplacement x)
 					{
-						string text4 = (x.isPlaceholder ? "TODO" : x.value);
-						return new XElement(x.key, new XText(text4.NullOrEmpty() ? "" : text4.Replace("\n", "\\n")));
-					}), new XComment("NEWLINE"))), item3.Key);
+						string textValue = (x.isPlaceholder ? "TODO" : x.value);
+						return new XElement(x.key, new XText(textValue.NullOrEmpty() ? "" : textValue.Replace("\n", "\\n")));
+					}), new XComment("NEWLINE"))), repleacementsInFile.Key);
 				}
 				catch (Exception ex6)
 				{
-					Log.Error("Could not save unused keyed translations to " + item3.Key + ": " + ex6);
+					Log.Error("Could not save unused keyed translations to " + repleacementsInFile.Key + ": " + ex6);
 				}
 			}
 		}
@@ -314,7 +314,7 @@ namespace SafeTranslationCleanup
 		{
 			foreach (ModMetaData item in ModsConfig.ActiveModsInLoadOrder)
 			{
-				string languageFolderPath = GetLanguageFolderPath(LanguageDatabase.activeLanguage, item.RootDir.FullName);
+				string languageFolderPath = TranslationFilesCleaner.GetLanguageFolderPath(LanguageDatabase.activeLanguage, item.RootDir.FullName);
 				string text = Path.Combine(languageFolderPath, "DefLinked");
 				string text2 = Path.Combine(languageFolderPath, "DefInjected");
 				DirectoryInfo directoryInfo = new DirectoryInfo(text);
@@ -465,11 +465,11 @@ namespace SafeTranslationCleanup
 													num2++;
 													string text = item3.normalizedPath + "." + num2;
 													string text2 = item3.suggestedPath + "." + num2;
-													if (TKeySystem.TrySuggestTKeyPath(text, out var tKeyPath))
+													if (TKeySystem.TrySuggestTKeyPath(text, out string tKeyPath))
 													{
 														text2 = tKeyPath;
 													}
-													if (!dictionary.TryGetValue(text, out var value))
+													if (!dictionary.TryGetValue(text, out DefInjectionPackage.DefInjection value))
 													{
 														value = null;
 													}
@@ -513,7 +513,7 @@ namespace SafeTranslationCleanup
 													}
 												}
 											}
-											if (!dictionary.TryGetValue(item3.normalizedPath, out var value2))
+											if (!dictionary.TryGetValue(item3.normalizedPath, out DefInjectionPackage.DefInjection value2))
 											{
 												value2 = null;
 											}
@@ -545,7 +545,7 @@ namespace SafeTranslationCleanup
 											}
 											continue;
 										}
-										if (!dictionary.TryGetValue(item3.normalizedPath, out var value3))
+										if (!dictionary.TryGetValue(item3.normalizedPath, out DefInjectionPackage.DefInjection value3))
 										{
 											value3 = null;
 										}
@@ -633,12 +633,7 @@ namespace SafeTranslationCleanup
 		private static string GetActiveLanguageCoreModFolderPath()
 		{
 			ModContentPack modContentPack = LoadedModManager.RunningMods.FirstOrDefault((ModContentPack x) => x.IsCoreMod);
-			return GetLanguageFolderPath(LanguageDatabase.activeLanguage, modContentPack.RootDir);
-		}
-
-		public static string GetLanguageFolderPath(LoadedLanguage language, string modRootDir)
-		{
-			return Path.Combine(Path.Combine(modRootDir, "Languages"), language.folderName);
+			return TranslationFilesCleaner.GetLanguageFolderPath(LanguageDatabase.activeLanguage, modContentPack.RootDir);
 		}
 
 		private static void SaveXMLDocumentWithProcessedNewlineTags(XNode doc, string path)
@@ -726,7 +721,7 @@ namespace SafeTranslationCleanup
 
 		private static IEnumerable<string> GetEnglishList(string normalizedPath, IEnumerable<string> curValue, Dictionary<string, DefInjectionPackage.DefInjection> injectionsByNormalizedPath)
 		{
-			if (injectionsByNormalizedPath.TryGetValue(normalizedPath, out var value) && value.injected)
+			if (injectionsByNormalizedPath.TryGetValue(normalizedPath, out DefInjectionPackage.DefInjection value) && value.injected)
 			{
 				return value.replacedList;
 			}
@@ -742,7 +737,7 @@ namespace SafeTranslationCleanup
 			for (int i = 0; i < list.Count; i++)
 			{
 				string key = normalizedPath + "." + i;
-				if (injectionsByNormalizedPath.TryGetValue(key, out var value2) && value2.injected)
+				if (injectionsByNormalizedPath.TryGetValue(key, out DefInjectionPackage.DefInjection value2) && value2.injected)
 				{
 					list[i] = value2.replacedString;
 				}
