@@ -24,8 +24,8 @@ namespace CustomLanguageWorker
 			// Reset the cached lanuage worker, so it could be reinitialized in LoadedLanguage.Worker property getter
 			field.SetValue(LanguageDatabase.activeLanguage, null);
 
-			LanguageDatabase.activeLanguage.info.languageWorkerClass = typeof(LanguageWorker_Russian);
-			Log.Message($"LanguageWorkerClass successfully overriden to {nameof(CustomLanguageWorker.LanguageWorker_Russian)}");
+			LanguageDatabase.activeLanguage.info.languageWorkerClass = typeof(MyCustomLanguageWorker);
+			Log.Message($"LanguageWorkerClass successfully overriden to {nameof(CustomLanguageWorker.MyCustomLanguageWorker)}");
 		}
 	}
 }
