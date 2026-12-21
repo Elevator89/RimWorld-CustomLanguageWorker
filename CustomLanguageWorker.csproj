@@ -1,0 +1,72 @@
+<Project>
+	<PropertyGroup>
+		<BaseIntermediateOutputPath>./.vscode/obj/</BaseIntermediateOutputPath>
+	</PropertyGroup>
+
+	<Import Project="Local.props"/>
+	<Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
+
+	<PropertyGroup>
+		<OutputType>Library</OutputType>
+		<TargetFramework>net10.0</TargetFramework>
+		<PlatformTarget>x64</PlatformTarget>
+		<LangVersion>latest</LangVersion>
+		<Nullable>enable</Nullable>
+
+		<!-- Modify RootNamespace, AssemblyName, OutputPath, VersionPrefix -->
+		<ModName>CustomLanguageWorker</ModName>
+		<RootNamespace>CustomLanguageWorker</RootNamespace>
+		<AssemblyName>CustomLanguageWorker</AssemblyName>
+		<OutputPath>./1.7/Assemblies</OutputPath>
+		<VersionPrefix>0.1.0.0</VersionPrefix>
+
+		<AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+		<GenerateDependencyFile>false</GenerateDependencyFile>
+		<EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+
+		<ModDeployDir>$(RimWorldDir)Mods\$(ModName)\</ModDeployDir>
+		<DeployMod Condition="'$(DeployMod)' == ''">true</DeployMod>
+	</PropertyGroup>
+
+	<PropertyGroup Condition="'$(Configuration)' == 'Debug'">
+		<DebugType>embedded</DebugType>
+		<DebugSymbols>true</DebugSymbols>
+		<Optimize>false</Optimize>
+	</PropertyGroup>
+
+	<PropertyGroup Condition="'$(Configuration)' == 'Release'">
+		<DebugType>none</DebugType>
+		<DebugSymbols>false</DebugSymbols>
+		<Optimize>true</Optimize>
+	</PropertyGroup>
+
+	<ItemGroup>
+	 	<Compile Include="./Source/*" />
+
+		<Reference Include="Assembly-CSharp">
+			<HintPath>$(RimWorldDir)Assembly-CSharp.dll</HintPath>
+			<Private>False</Private>
+		</Reference>
+		<Reference Include="Waylith">
+			<HintPath>$(RimWorldDir)Waylith.dll</HintPath>
+			<Private>False</Private>
+		</Reference>
+	</ItemGroup>
+
+	<Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+
+	<Target Name="CheckRimWorldDir" BeforeTargets="ResolveAssemblyReferences">
+		<Error Condition="!Exists('$(RimWorldDir)Assembly-CSharp.dll')" Text="Assembly-CSharp.dll not found in $(RimWorldDir). Set the correct RimWorldDir in Local.props (with '\' in the end)" />
+	</Target>
+
+	<Target Name="DeployToGame" AfterTargets="Build" Condition="'$(DeployMod)' == 'true'">
+		<ItemGroup>
+			<ModFiles Include="About\**;1.7\**" 
+					  Exclude="**\.gitignore" />
+		</ItemGroup>
+		<RemoveDir Directories="$(ModDeployDir)" Condition="Exists('$(ModDeployDir)')" />
+		<Copy SourceFiles="@(ModFiles)" DestinationFolder="$(ModDeployDir)%(ModFiles.RelativeDir)" />
+		<Message Importance="high" Text="Mod deployed: $(ModDeployDir)" />
+	</Target>
+
+</Project>

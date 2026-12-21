@@ -1,0 +1,35 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "build",
+            "type": "shell",
+            "group": {
+                "kind": "build"
+            },
+            "command": [
+                "dotnet build -c Debug"
+            ],
+        },
+        {
+            "label": "build-release",
+            "type": "shell",
+            "group": {
+                "kind": "build"
+            },
+            "command": [
+                "dotnet build -c Release"
+            ],
+        },
+        {
+            "label": "build-no-deploy",
+            "type": "shell",
+            "group": {
+                "kind": "build"
+            },
+            "command": [
+                "dotnet build -p:DeployMod=false"
+            ],
+        }
+    ]
+}
